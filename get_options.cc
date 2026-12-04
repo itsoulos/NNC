@@ -1,4 +1,12 @@
 # include <unistd.h>
+#include <get_options.h>
+#include <cstdio>
+#include <cstdlib>
+#include <cmath>
+#include <cerrno>
+QString saturation_method="none";
+double saturation_lambda=0.01, saturation_f=5.0, saturation_ratio=0.5, l2_alpha=0.0;
+static double numeric(const char* s) { char* end=nullptr; errno=0; double v=strtod(s,&end); if(errno || end==s || *end || !std::isfinite(v)) { fprintf(stderr,"Invalid numeric option: %s\n",s); exit(1); } return v; }
 # include <getopt.h>
 # include <string.h>
 # include <stdio.h>
@@ -34,6 +42,7 @@ void	print_usage()
             "\t-g   Specify local search generations\n"
             "\t-d   Specify local search chromosomes\n"
 			"\t-t	Specify test  file.\n");
+        printf("--saturation-method none|dsp|selective --saturation-lambda 0.01 --saturation-f 5 --saturation-ratio 0.5 --l2-alpha 0\n");
         exit(EXIT_SUCCESS);
 }
 
@@ -49,6 +58,11 @@ void	parse_cmd_line(int argc,char **argv)
         {"generations",required_argument,0,'n'},
         {"local-search-generations",required_argument,0,'g'},
         {"local-search-chromosomes",required_argument,0,'d'},
+        {"saturation-method",required_argument,0,1002},
+        {"saturation-lambda",required_argument,0,1003},
+        {"saturation-f",required_argument,0,1004},
+        {"saturation-ratio",required_argument,0,1005},
+        {"l2-alpha",required_argument,0,1006},
         {0,0,0,0}
     };
 	int next_option;
@@ -59,6 +73,11 @@ void	parse_cmd_line(int argc,char **argv)
 	      switch(next_option)
 	      {
               case 1001: fitness_metric=optarg; break;
+              case 1002: saturation_method=optarg; break;
+              case 1003: saturation_lambda=numeric(optarg); break;
+              case 1004: saturation_f=numeric(optarg); break;
+              case 1005: saturation_ratio=numeric(optarg); break;
+              case 1006: l2_alpha=numeric(optarg); break;
 		      case 'c':
 			      genome_count=atoi(optarg);
 			      break;
@@ -111,4 +130,5 @@ void	parse_cmd_line(int argc,char **argv)
 			      break;
 	      }
 	}while(next_option!=-1);
+    if ((saturation_method!="none" && saturation_method!="dsp" && saturation_method!="selective") || saturation_lambda<0 || saturation_f<=0 || saturation_ratio<0 || saturation_ratio>1 || l2_alpha<0 || (kind!="neural" && (saturation_method!="none" || l2_alpha>0))) { fprintf(stderr,"Invalid saturation options (neural mode only)\n"); exit(1); }
 }

@@ -29,6 +29,9 @@ class NeuralParser
 	public:
 		NeuralParser(int Dimension);
 		int	getDimension() const;
+        int hiddenCount() const;
+        void preactivations(const Data &x, Data &z) const;
+        double weightL2() const;
 		void	makeVector(string str);
 		void	getWeights(vector<double> &w);
 		void	getFixStatus(vector<int> &status);	

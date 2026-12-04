@@ -146,9 +146,13 @@ double	NeuralProgram::fitness(vector<int> &genome)
 	}
 	if(kind=="neural" && fitness_metric!="sse") {
         NNCNeuralProgram *np=dynamic_cast<NNCNeuralProgram*>(this);
-        if(np) return np->getClassificationFitness();
+        if(np) { double f=np->getClassificationFitness(); return (saturation_method=="none" && l2_alpha==0)?f:np->regularizedFitness(f); }
     }
     double f=getTrainError();
+    if(kind=="neural" && (saturation_method!="none" || l2_alpha>0)) {
+        NNCNeuralProgram *np=dynamic_cast<NNCNeuralProgram*>(this);
+        if(np) return np->regularizedFitness(-f);
+    }
 	return -f;
 }
 

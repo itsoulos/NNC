@@ -21,6 +21,9 @@ class NNCNeuralProgram :
 		int	isvalidation;
 		virtual double	getTrainError();
         double getClassificationFitness();
+        double saturationPenalty(bool test=false, double *percent=nullptr, int *selected=nullptr);
+        double regularizedFitness(double base);
+        void printSaturationMetrics();
         void printClassificationMetrics(vector<int> &genome, bool test);
 		virtual double  getTestError();
 		virtual void	getDeriv(Data &g);

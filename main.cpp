@@ -74,7 +74,7 @@ void run()
             genome=pop->getBestGenome();
             str=program->printProgram(genome);
             program->fitness(genome);
-            if(fitness_metric=="sse" ? fabs(f)<bestError : f>bestFitness)
+            if(!hasBest || f>bestFitness)
             {
                 program->neuralparser->getWeights(bestWeights);
 
@@ -168,7 +168,7 @@ void run()
                 }
                 pop->select();
             }
-          if(fitness_metric=="sse" && fabs(bestError)<1e-6) break;
+          if(fitness_metric=="sse" && fabs(bestFitness)<1e-6) break;
         }
         if(hasBest) genome=bestGenome;
         if(hasBest) program->fitness(genome);
@@ -183,7 +183,7 @@ void run()
             NNCNeuralProgram *p=(NNCNeuralProgram*)program;
             p->printClassificationMetrics(genome,false);
             if(fitness_metric=="macro_f1") {
-                const double check=p->getClassificationFitness();
+                const double check=(saturation_method=="none" && l2_alpha==0)?p->getClassificationFitness():p->regularizedFitness(p->getClassificationFitness());
                 printf("TRAIN FITNESS CHECK = %.10lf (difference from reported fitness: %.10g)\n",check,fabs(check-final_fitness));
             }
             p->printClassificationMetrics(genome,true);
@@ -191,11 +191,12 @@ void run()
             NNCNeuralProgram *p=(NNCNeuralProgram*)program;
             p->printClassificationMetrics(genome,false);
             if(fitness_metric=="macro_f1") {
-                const double check=p->getClassificationFitness();
+                const double check=(saturation_method=="none" && l2_alpha==0)?p->getClassificationFitness():p->regularizedFitness(p->getClassificationFitness());
                 printf("TRAIN FITNESS CHECK = %.10lf (difference from reported fitness: %.10g)\n",check,fabs(check-final_fitness));
             }
             p->printClassificationMetrics(genome,true);
         }
+        if(kind=="neural" && hasBest) { program->fitness(genome); static_cast<NNCNeuralProgram*>(program)->printSaturationMetrics(); }
         printf("SOLUTION: y(x)=%s\n",str.c_str());
         if(output_file!="") program->printOutput(output_file);
         delete pop;

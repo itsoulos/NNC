@@ -348,3 +348,46 @@ NNCNeuralProgram::~NNCNeuralProgram()
 {
 	delete[] xtemp;
 }
+
+#include <random>
+#include <numeric>
+double NNCNeuralProgram::saturationPenalty(bool test, double *percent, int *selected) {
+    const auto &xs=test?test_xpoint:train_xpoint;
+    const size_t n=(!test && isvalidation)?4*xs.size()/5:xs.size();
+    const int h=neuralparser->hiddenCount();
+    if(!n || !h) { if(percent) *percent=-1; if(selected) *selected=0; return std::numeric_limits<double>::infinity(); }
+    vector<int> mask(h,1);
+    if(saturation_method=="selective") {
+        vector<int> order(h); std::iota(order.begin(),order.end(),0);
+        std::mt19937 rng(static_cast<unsigned>(random_seed)^0x9e3779b9u);
+        std::shuffle(order.begin(),order.end(),rng);
+        std::fill(mask.begin(),mask.end(),0);
+        for(int j=0;j<std::lround(saturation_ratio*h);++j) mask[order[j]]=1;
+    }
+    if(selected) *selected=std::accumulate(mask.begin(),mask.end(),0);
+    double sum=0,count=0; Data z;
+    for(size_t i=0;i<n;++i) {
+        neuralparser->preactivations(xs[i],z);
+        for(int j=0;j<h;++j) {
+            if(!std::isfinite(z[j])) return std::numeric_limits<double>::infinity();
+            double e=std::max(0.0,std::abs(z[j])-saturation_f);
+            count+=(e>0); if(mask[j]) sum+=e*e;
+        }
+    }
+    double denom=double(n)*h;
+    if(percent) *percent=100*count/denom;
+    return sum/denom;
+}
+double NNCNeuralProgram::regularizedFitness(double base) {
+    if(!std::isfinite(base) || base<=-1e8) return -1e8;
+    double cost=0;
+    if(saturation_method!="none" && saturation_lambda>0) cost+=saturation_lambda*saturationPenalty();
+    if(l2_alpha>0) cost+=l2_alpha*neuralparser->weightL2();
+    double f=base-cost;
+    return std::isfinite(f)?std::max(-1e8,f):-1e8;
+}
+void NNCNeuralProgram::printSaturationMetrics() {
+    double tr=-1,te=-1; int selected=0;
+    double p=saturationPenalty(false,&tr,&selected); saturationPenalty(true,&te);
+    printf("HIDDEN NODES = %d\nTRAIN SATURATION (%%) = %.10g\nTEST SATURATION (%%) = %.10g\nDSP RAW = %.10g\nL2 RAW = %.10g\nSELECTED NODES = %d\n",neuralparser->hiddenCount(),tr,te,p,neuralparser->weightL2(),saturation_method=="none"?0:selected);
+}

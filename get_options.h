@@ -16,4 +16,6 @@ extern	int 	generations;
 extern  QString  output_file;
 extern int localSearchGenerations;
 extern int localSearchChromosomes;
+extern QString saturation_method;
+extern double saturation_lambda, saturation_f, saturation_ratio, l2_alpha;
 # endif

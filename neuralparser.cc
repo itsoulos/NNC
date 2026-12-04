@@ -389,3 +389,19 @@ NeuralParser::~NeuralParser()
 {
 }
 
+
+int NeuralParser::hiddenCount() const { return weight.size()/(dimension+2); }
+void NeuralParser::preactivations(const Data &x, Data &z) const {
+    z.resize(hiddenCount());
+    for(int j=0;j<hiddenCount();++j) {
+        int b=j*(dimension+2); double v=0;
+        for(int k=0;k<dimension;++k) v+=x[k]*weight[b+1+k];
+        z[j]=v+weight[b+dimension+1];
+    }
+}
+double NeuralParser::weightL2() const {
+    double v=0;
+    for(int j=0;j<hiddenCount();++j)
+        for(int k=0;k<=dimension;++k) { double w=weight[j*(dimension+2)+k]; v+=w*w; }
+    return v;
+}

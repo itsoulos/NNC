@@ -225,7 +225,7 @@ void	Population::localSearch(int gpos)
 		for(int i=0;i<randpos;i++) g[i]=genome[pos][i];
 		for(int i=randpos;i<genome_size;i++) g[i]=genome[randgenome][i];
 		double f=fitness(g);
-		if(fabs(f)<fabs(fitness_array[pos]))
+		if(f>fitness_array[pos])
 		{
 			for(int i=0;i<genome_size;i++) genome[pos][i]=g[i];
 			fitness_array[pos]=f;
@@ -235,7 +235,7 @@ void	Population::localSearch(int gpos)
 			for(int i=0;i<randpos;i++) g[i]=genome[randgenome][i];
 			for(int i=randpos;i<genome_size;i++) g[i]=genome[pos][i];
 			f=fitness(g);
-			if(fabs(f)<fabs(fitness_array[pos]))
+			if(f>fitness_array[pos])
 			{
 				for(int i=0;i<genome_size;i++) genome[pos][i]=g[i];
 				fitness_array[pos]=f;
