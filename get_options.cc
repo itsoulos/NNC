@@ -5,6 +5,9 @@
 #include <cmath>
 #include <cerrno>
 QString saturation_method="none";
+QString output_mode="scalar";
+double l2_output_alpha=0;
+bool fitness_cache=false;
 double saturation_lambda=0.01, saturation_f=5.0, saturation_ratio=0.5, l2_alpha=0.0;
 static double numeric(const char* s) { char* end=nullptr; errno=0; double v=strtod(s,&end); if(errno || end==s || *end || !std::isfinite(v)) { fprintf(stderr,"Invalid numeric option: %s\n",s); exit(1); } return v; }
 # include <getopt.h>
@@ -42,7 +45,9 @@ void	print_usage()
             "\t-g   Specify local search generations\n"
             "\t-d   Specify local search chromosomes\n"
 			"\t-t	Specify test  file.\n");
+        printf("--output-mode scalar|onehot (classification only)\n");
         printf("--saturation-method none|dsp|selective --saturation-lambda 0.01 --saturation-f 5 --saturation-ratio 0.5 --l2-alpha 0\n");
+        printf("--fitness sse|mse|cross_entropy|macro_f1 (cross_entropy requires onehot)\n--l2-output-alpha 0 --fitness-cache yes|no\n");
         exit(EXIT_SUCCESS);
 }
 
@@ -63,6 +68,9 @@ void	parse_cmd_line(int argc,char **argv)
         {"saturation-f",required_argument,0,1004},
         {"saturation-ratio",required_argument,0,1005},
         {"l2-alpha",required_argument,0,1006},
+        {"output-mode",required_argument,0,1007},
+        {"l2-output-alpha",required_argument,0,1008},
+        {"fitness-cache",required_argument,0,1009},
         {0,0,0,0}
     };
 	int next_option;
@@ -77,6 +85,9 @@ void	parse_cmd_line(int argc,char **argv)
               case 1003: saturation_lambda=numeric(optarg); break;
               case 1004: saturation_f=numeric(optarg); break;
               case 1005: saturation_ratio=numeric(optarg); break;
+              case 1008: l2_output_alpha=numeric(optarg); break;
+              case 1009: if(strcmp(optarg,"yes")==0) fitness_cache=true; else if(strcmp(optarg,"no")==0) fitness_cache=false; else { fprintf(stderr,"Invalid fitness-cache\n"); exit(1); } break;
+              case 1007: output_mode=optarg; break;
               case 1006: l2_alpha=numeric(optarg); break;
 		      case 'c':
 			      genome_count=atoi(optarg);
@@ -130,5 +141,7 @@ void	parse_cmd_line(int argc,char **argv)
 			      break;
 	      }
 	}while(next_option!=-1);
+    if(l2_output_alpha<0 || (kind!="neural" && (l2_output_alpha>0 || fitness_cache || fitness_metric=="mse" || fitness_metric=="cross_entropy")) || (fitness_metric=="cross_entropy" && output_mode!="onehot")) { fprintf(stderr,"Invalid loss or regularization options\n"); exit(1); }
+    if ((output_mode!="scalar" && output_mode!="onehot") || (output_mode=="onehot" && kind!="neural")) { fprintf(stderr,"Invalid output mode\n"); exit(1); }
     if ((saturation_method!="none" && saturation_method!="dsp" && saturation_method!="selective") || saturation_lambda<0 || saturation_f<=0 || saturation_ratio<0 || saturation_ratio>1 || l2_alpha<0 || (kind!="neural" && (saturation_method!="none" || l2_alpha>0))) { fprintf(stderr,"Invalid saturation options (neural mode only)\n"); exit(1); }
 }

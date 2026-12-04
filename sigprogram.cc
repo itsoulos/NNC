@@ -13,7 +13,7 @@ static double remf(const double *X)
 	return X[0]-(int)X[0];
 }
 
-SigProgram::SigProgram(int d)
+SigProgram::SigProgram(int d,int outputs)
 	:Cprogram(d)
 {
 	int r;
@@ -24,6 +24,8 @@ SigProgram::SigProgram(int d)
 
 	Sig.set("sig",1);
 	s0.set("s0",0);
+    Outputs.set("OUTPUTS",0); Sep.set(":",1);
+    if(outputs>1) { int q=newRule(); for(int k=0;k<outputs;++k) { if(k) rule[q]->addSymbol(&Sep); rule[q]->addSymbol(&Out); } Outputs.addRule(rule[q]); }
 	sx.set("sx",0);
 	SigFunction.set("SIGF",0);
 	Abs.set("remf",1);
@@ -33,7 +35,7 @@ SigProgram::SigProgram(int d)
 	Start.addRule(rule[r]);
 
 	r=newRule();
-	rule[r]->addSymbol(&Out);
+	rule[r]->addSymbol(outputs>1?&Outputs:&Out);
 	rule[r]->addSymbol(&Mult);
 	rule[r]->addSymbol(&Sig);
 	rule[r]->addSymbol(&Lpar);
@@ -45,7 +47,7 @@ SigProgram::SigProgram(int d)
 
 
 	r=newRule();
-	rule[r]->addSymbol(&Out);
+	rule[r]->addSymbol(outputs>1?&Outputs:&Out);
 	rule[r]->addSymbol(&Mult);
 	rule[r]->addSymbol(&Sig);
 	rule[r]->addSymbol(&Lpar);

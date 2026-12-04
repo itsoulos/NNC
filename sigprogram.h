@@ -7,9 +7,9 @@ class	SigProgram :public Cprogram
 {
 	private:
 		Symbol  Sig,SigFunction,Tanh,Abs,
-			s0,sx,Out,smallNumber;
+			s0,sx,Out,smallNumber,Outputs,Sep;
 	public:
-		SigProgram(int d);
+		SigProgram(int d,int outputs=1);
 };
 
 # define __SIGPROGRAM__H

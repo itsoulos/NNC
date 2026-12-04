@@ -23,6 +23,9 @@ class NeuralParser
 {
 	private:
 		int dimension;
+        vector<Data> outputWeights;
+        vector<vector<int>> active;
+        void rebuildActive();
 		vector<int> 	fixstatus;
 		vector<Node> 	node;
 		vector<double>	weight;
@@ -30,14 +33,16 @@ class NeuralParser
 		NeuralParser(int Dimension);
 		int	getDimension() const;
         int hiddenCount() const;
+        bool evalOutputs(const Data &x, Data &y, Data *pre=nullptr) const;
+        double outputL2() const;
         void preactivations(const Data &x, Data &z) const;
         double weightL2() const;
 		void	makeVector(string str);
 		void	getWeights(vector<double> &w);
 		void	getFixStatus(vector<int> &status);	
 		void	setWeights(vector<double> w);
-		double	eval(vector<double> xpoint);
-		double	eval(double *xpoint);
+		double	eval(const vector<double> &xpoint);
+		double	eval(const double *xpoint);
 		double  evalDeriv(vector<double> xpoint,int pos);
 		double	evalDeriv2(vector<double> xpoint,int pos);
         double  evalDeriv3(vector<double> xpoint,int pos);

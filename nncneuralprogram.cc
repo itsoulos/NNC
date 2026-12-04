@@ -71,7 +71,9 @@ NNCNeuralProgram::NNCNeuralProgram(int Dimension,QString TrainFile,QString TestF
 		}
 		fclose(fp);
 	}
-	program=new SigProgram(dimension);
+	if(output_mode=="onehot" && categ.size()<2) { fprintf(stderr,"onehot requires at least two training classes\n"); exit(1); }
+    delete program; delete neuralparser;
+    program=new SigProgram(dimension,output_mode=="onehot"?categ.size():1);
 	setStartSymbol(program->getStartSymbol());
 	neuralparser=new NeuralParser(dimension);
 
@@ -102,6 +104,7 @@ void	NNCNeuralProgram::getDeriv(Data &g)
 
 double	NNCNeuralProgram::getTestError()
 {
+    if(output_mode=="onehot") return onehotError(true);
 	double value=0.0;
     double *xx=new double[dimension];
 
@@ -131,6 +134,7 @@ int	NNCNeuralProgram::getTestSize() const
 
 double	NNCNeuralProgram::getTrainError()
 {
+    if(output_mode=="onehot") return onehotError(false);
 	double value=0.0;
 	Data xx;
 	xx.resize(dimension);
@@ -144,8 +148,7 @@ double	NNCNeuralProgram::getTrainError()
 	}
 	for(int i=start;i<end;i++)
 	{
-		for(int j=0;j<dimension;j++) xtemp[j]=train_xpoint[i][j];
-		double v=neuralparser->eval(xtemp);
+		double v=neuralparser->eval(train_xpoint[i]);
         if(program->EvalError() || std::isnan(v) || std::isinf(v))
 		{
 			return 1e+8;
@@ -156,28 +159,20 @@ double	NNCNeuralProgram::getTrainError()
     return value;
 }
 
-double NNCNeuralProgram::getClassificationFitness()
-{
-    const int n=(int)categ.size();
-    if(n<2 || train_ypoint.empty()) return -1e+8;
-    std::vector<double> tp(n,0.0), actual(n,0.0), predicted(n,0.0);
-    double correct=0.0, total=0.0;
-    const int end=isvalidation ? 4*(int)train_ypoint.size()/5 : (int)train_ypoint.size();
-    for(int i=0;i<end;i++) {
-        double v=neuralparser->eval(train_xpoint[i].data());
-        if(!std::isfinite(v) || program->EvalError()) return -1e+8;
-        int truth=-1, guess=0;
-        double dist=std::numeric_limits<double>::infinity();
-        for(int j=0;j<n;j++) {
-            if(fabs(train_ypoint[i]-categ[j])<1e-7) truth=j;
-            double delta=fabs(v-categ[j]);
-            if(delta<dist) {dist=delta;guess=j;}
-        }
-        if(truth<0) return -1e+8;
-        actual[truth]++; predicted[guess]++; total++;
-        if(truth==guess) {tp[truth]++;correct++;}
-    }
-    if(total==0) return -1e+8;
+int NNCNeuralProgram::predict(const Data &x) {
+    if(output_mode=="onehot") { Data y; if(!neuralparser->evalOutputs(x,y) || y.size()!=categ.size()) return -1; return std::max_element(y.begin(),y.end())-y.begin(); }
+    double v=neuralparser->eval(x); if(!std::isfinite(v)) return -1;
+    int g=0; for(size_t j=1;j<categ.size();++j) if(fabs(v-categ[j])<fabs(v-categ[g])) g=j; return g;
+}
+double NNCNeuralProgram::onehotError(bool test) {
+    const auto &xs=test?test_xpoint:train_xpoint; const auto &ys=test?test_ypoint:train_ypoint;
+    size_t n=(!test && isvalidation)?4*xs.size()/5:xs.size(); double e=0; Data y;
+    for(size_t i=0;i<n;++i) { if(!neuralparser->evalOutputs(xs[i],y)||y.size()!=categ.size()) return 1e8;
+        bool known=false; for(size_t k=0;k<y.size();++k) { bool t=fabs(ys[i]-categ[k])<1e-7; known|=t; double d=y[k]-double(t); e+=d*d; } if(!known) return 1e8; }
+    return std::isfinite(e)?e:1e8;
+}
+static double classScore(const vector<double>& tp,const vector<double>& actual,const vector<double>& predicted,double correct,double total) {
+    const int n=tp.size();
     double macroRecall=0, macroF1=0, weightedF1=0, logRecall=0;
     int present=0;
     for(int j=0;j<n;j++) {
@@ -210,6 +205,24 @@ double NNCNeuralProgram::getClassificationFitness()
     }
     return -1e+8;
 }
+double NNCNeuralProgram::getClassificationFitness()
+{
+    const int n=(int)categ.size();
+    if(n<2 || train_ypoint.empty()) return -1e+8;
+    std::vector<double> tp(n,0.0), actual(n,0.0), predicted(n,0.0);
+    double correct=0.0, total=0.0;
+    const int end=isvalidation ? 4*(int)train_ypoint.size()/5 : (int)train_ypoint.size();
+    for(int i=0;i<end;i++) {
+        int truth=-1, guess=predict(train_xpoint[i]);
+        if(guess<0) return -1e8;
+        for(int j=0;j<n;++j) if(fabs(train_ypoint[i]-categ[j])<1e-7) truth=j;
+        if(truth<0) return -1e+8;
+        actual[truth]++; predicted[guess]++; total++;
+        if(truth==guess) {tp[truth]++;correct++;}
+    }
+    if(total==0) return -1e+8;
+    return classScore(tp,actual,predicted,correct,total);
+}
 
 void NNCNeuralProgram::printClassificationMetrics(vector<int> &genome, bool test)
 {
@@ -225,7 +238,7 @@ void NNCNeuralProgram::printClassificationMetrics(vector<int> &genome, bool test
         printf("%s METRICS unavailable (invalid genome)\n", prefix);
         return;
     }
-    program->Parse(expression);
+    if(output_mode=="onehot") neuralparser->makeVector(expression); else program->Parse(expression);
     const int n=(int)categ.size();
     vector<double> tp(n,0), actual(n,0), predicted(n,0);
     std::vector<std::vector<int>> confusion(n,std::vector<int>(n,0));
@@ -235,10 +248,10 @@ void NNCNeuralProgram::printClassificationMetrics(vector<int> &genome, bool test
         for(int j=0;j<n;++j) if(fabs(ys[i]-categ[j])<1e-7) {truth=j;break;}
         if(truth<0) {++invalid;continue;}
         actual[truth]++;
-        double v=program->Eval(xs[i].data());
-        if(!std::isfinite(v) || program->EvalError()) {++invalid;continue;}
-        int guess=0;
-        for(int j=1;j<n;++j) if(fabs(v-categ[j])<fabs(v-categ[guess])) guess=j;
+        int guess=-1;
+        if(output_mode=="onehot") guess=predict(xs[i]);
+        else { double v=program->Eval(xs[i].data()); if(std::isfinite(v) && !program->EvalError()) { guess=0; for(int j=1;j<n;++j) if(fabs(v-categ[j])<fabs(v-categ[guess])) guess=j; } }
+        if(guess<0) {++invalid;continue;}
         predicted[guess]++;
         confusion[truth][guess]++;
         if(guess==truth) {tp[truth]++;correct++;}
@@ -295,6 +308,7 @@ double	NNCNeuralProgram::getClassTestError(vector<int> &genome)
 	double value=0.0;
 	string str;
 	if(!getElements(genome,str)) return -1e+8;
+	if(output_mode=="onehot") { neuralparser->makeVector(str); for(size_t i=0;i<test_ypoint.size();++i) { int g=predict(test_xpoint[i]); value+=(g<0 || fabs(categ[g]-test_ypoint[i])>1e-7); } return 100*value/test_ypoint.size(); }
 	program->Parse(str);
 	double *xx=new double[train_xpoint[0].size()];
 
@@ -337,7 +351,8 @@ void     NNCNeuralProgram::printOutput(QString filename)
     {
         for(int j=0;j<dimension;j++) st<<test_xpoint[i][j]<<" ";
         for(int j=0;j<test_xpoint[i].size();j++) xx[j]=test_xpoint[i][j];
-        double v=program->Eval(xx);
+        int g=output_mode=="onehot"?predict(test_xpoint[i]):-1;
+        double v=output_mode=="onehot"?(g<0?std::numeric_limits<double>::quiet_NaN():categ[g]):program->Eval(xx);
         st<<test_ypoint[i]<<" "<<v<<endl;
     }
     delete[] xx;
@@ -383,11 +398,66 @@ double NNCNeuralProgram::regularizedFitness(double base) {
     double cost=0;
     if(saturation_method!="none" && saturation_lambda>0) cost+=saturation_lambda*saturationPenalty();
     if(l2_alpha>0) cost+=l2_alpha*neuralparser->weightL2();
+    if(l2_output_alpha>0) cost+=l2_output_alpha*neuralparser->outputL2();
     double f=base-cost;
     return std::isfinite(f)?std::max(-1e8,f):-1e8;
 }
 void NNCNeuralProgram::printSaturationMetrics() {
+    printf("OUTPUT L2 RAW = %.10g\n",neuralparser->outputL2());
     double tr=-1,te=-1; int selected=0;
     double p=saturationPenalty(false,&tr,&selected); saturationPenalty(true,&te);
     printf("HIDDEN NODES = %d\nTRAIN SATURATION (%%) = %.10g\nTEST SATURATION (%%) = %.10g\nDSP RAW = %.10g\nL2 RAW = %.10g\nSELECTED NODES = %d\n",neuralparser->hiddenCount(),tr,te,p,neuralparser->weightL2(),saturation_method=="none"?0:selected);
+}
+
+const vector<int>& NNCNeuralProgram::maskFor(int h) {
+    auto it=masks.find(h); if(it!=masks.end()) return it->second;
+    vector<int> mask(h,1);
+    if(saturation_method=="selective") {
+        vector<int> order(h); std::iota(order.begin(),order.end(),0);
+        std::mt19937 rng(static_cast<unsigned>(random_seed)^0x9e3779b9u);
+        std::shuffle(order.begin(),order.end(),rng); std::fill(mask.begin(),mask.end(),0);
+        for(int j=0;j<std::lround(saturation_ratio*h);++j) mask[order[j]]=1;
+    }
+    return masks.emplace(h,std::move(mask)).first->second;
+}
+double NNCNeuralProgram::phenotypeFitness(const std::string &str) {
+    if(!fitness_cache) return evaluateFitness();
+    const std::string key=std::to_string(isvalidation)+":"+str;
+    auto it=fitnessMemo.find(key); if(it!=fitnessMemo.end()) return it->second;
+    double f=evaluateFitness();
+    if(fitnessMemo.size()>=50000) fitnessMemo.clear();
+    fitnessMemo.emplace(key,f); return f;
+}
+double NNCNeuralProgram::evaluateFitness() {
+    const size_t n=isvalidation?4*train_xpoint.size()/5:train_xpoint.size();
+    if(!n) return -1e8;
+    if(output_mode!="onehot") {
+        double base=(fitness_metric=="sse" || fitness_metric=="mse") ? -getTrainError() : getClassificationFitness();
+        if(fitness_metric=="mse") base/=n;
+        return regularizedFitness(base);
+    }
+    const int h=neuralparser->hiddenCount(), k=categ.size();
+    if(h<=0 || k<2) return -1e8;
+    const bool dsp=saturation_method!="none" && saturation_lambda>0;
+    const auto &mask=maskFor(h);
+    const bool squared=fitness_metric=="sse" || fitness_metric=="mse";
+    const bool ce=fitness_metric=="cross_entropy";
+    Data y,z,tp(k,0),actual(k,0),predicted(k,0);
+    double loss=0,penalty=0,correct=0;
+    for(size_t i=0;i<n;++i) {
+        if(!neuralparser->evalOutputs(train_xpoint[i],y,dsp?&z:nullptr) || y.size()!=size_t(k)) return -1e8;
+        int truth=-1; for(int j=0;j<k;++j) if(fabs(train_ypoint[i]-categ[j])<1e-7) truth=j;
+        if(truth<0) return -1e8;
+        if(squared) { for(int j=0;j<k;++j) { double d=y[j]-double(j==truth); loss+=d*d; } }
+        else if(ce) { double m=*std::max_element(y.begin(),y.end()), sum=0; for(double v:y) sum+=std::exp(v-m); loss+=(m-y[truth])+std::log(sum); }
+        else { int guess=std::max_element(y.begin(),y.end())-y.begin(); actual[truth]++; predicted[guess]++; if(guess==truth) {tp[truth]++;correct++;} }
+        if(dsp) for(int j=0;j<h;++j) if(mask[j]) { double e=std::max(0.0,std::abs(z[j])-saturation_f); penalty+=e*e; }
+    }
+    double base=squared||ce?-loss:classScore(tp,actual,predicted,correct,n);
+    if(fitness_metric=="mse") base/=double(n)*k;
+    if(ce) base/=n;
+    if(dsp) base-=saturation_lambda*penalty/(double(n)*h);
+    if(l2_alpha>0) base-=l2_alpha*neuralparser->weightL2();
+    if(l2_output_alpha>0) base-=l2_output_alpha*neuralparser->outputL2();
+    return std::isfinite(base)?std::max(-1e8,base):-1e8;
 }

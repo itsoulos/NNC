@@ -88,7 +88,7 @@ void run()
 	    printf("%d\t%lf\t%s\n",i,f,str.c_str());
             //printf("BEST[%d]=%20.10lf Solution: y(x)=%s\n",i,f,str.c_str());
     //LOCALSEARCH
-            if(i%localSearchGenerations==0)
+            if(output_mode!="onehot" && fitness_metric!="mse" && localSearchGenerations>0 && i%localSearchGenerations==0)
             {
                 int imax=localSearchChromosomes;
                 int iflag=0;
@@ -183,7 +183,7 @@ void run()
             NNCNeuralProgram *p=(NNCNeuralProgram*)program;
             p->printClassificationMetrics(genome,false);
             if(fitness_metric=="macro_f1") {
-                const double check=(saturation_method=="none" && l2_alpha==0)?p->getClassificationFitness():p->regularizedFitness(p->getClassificationFitness());
+                const double check=p->regularizedFitness(p->getClassificationFitness());
                 printf("TRAIN FITNESS CHECK = %.10lf (difference from reported fitness: %.10g)\n",check,fabs(check-final_fitness));
             }
             p->printClassificationMetrics(genome,true);
@@ -191,7 +191,7 @@ void run()
             NNCNeuralProgram *p=(NNCNeuralProgram*)program;
             p->printClassificationMetrics(genome,false);
             if(fitness_metric=="macro_f1") {
-                const double check=(saturation_method=="none" && l2_alpha==0)?p->getClassificationFitness():p->regularizedFitness(p->getClassificationFitness());
+                const double check=p->regularizedFitness(p->getClassificationFitness());
                 printf("TRAIN FITNESS CHECK = %.10lf (difference from reported fitness: %.10g)\n",check,fabs(check-final_fitness));
             }
             p->printClassificationMetrics(genome,true);
@@ -240,7 +240,7 @@ void runSode()
 
             vector<double> fvalue;
             fvalue.resize(p.getNode());
-            if(i%localSearchGenerations==0)
+            if(output_mode!="onehot" && fitness_metric!="mse" && localSearchGenerations>0 && i%localSearchGenerations==0)
             {
                 for(int k=0;k<localSearchChromosomes;k++)
                 {
