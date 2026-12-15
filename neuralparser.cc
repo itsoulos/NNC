@@ -33,7 +33,25 @@ int	NeuralParser::getDimension() const
 
 void	NeuralParser::makeVector(string str)
 {
-	node.resize(0);
+	outputWeights.clear();
+    // Strip extra output coefficients before using the existing scalar parser.
+    if(str.find(':')!=string::npos) {
+    string scalar; size_t pos=0;
+    while(pos<str.size()) {
+        size_t mul=str.find("*sig(",pos); if(mul==string::npos) break;
+        size_t end=str.find("))",mul); if(end==string::npos) break;
+        Data a; size_t p=pos;
+        while(p<mul) { size_t l=str.find('(',p), r=str.find(')',l); if(l==string::npos || r==string::npos || r>=mul) break; a.push_back(atof(str.substr(l+1,r-l-1).c_str())); p=r+1; }
+        if(a.empty()) break;
+        outputWeights.push_back(a);
+        size_t first=str.find(')',pos);
+        if(!scalar.empty()) scalar+="+";
+        scalar+=str.substr(pos,first-pos+1)+str.substr(mul,end+2-mul);
+        pos=end+2; if(pos<str.size() && str[pos]=='+') ++pos;
+    }
+    str=scalar;
+    }
+    node.resize(0);
 	int index=0;
     while(index<(int)str.size())
 	{
@@ -112,6 +130,7 @@ void	NeuralParser::makeVector(string str)
 			  fixstatus[(dimension+2)*i-(dimension+1)+j-1]=1;
 		}
 	}
+    rebuildActive();
 }
 
 string	NeuralParser::print()
@@ -148,6 +167,7 @@ void	NeuralParser::getWeights(vector<double> &w)
 void	NeuralParser::setWeights(vector<double> w)
 {
 	weight = w;
+    rebuildActive();
 }
 
 void	NeuralParser::getFixStatus(vector<int> &status)
@@ -156,41 +176,26 @@ void	NeuralParser::getFixStatus(vector<int> &status)
 	status = fixstatus;
 }
 
-double	NeuralParser::eval(vector<double> xpoint)
-{
-	int nodes=weight.size()/ (dimension + 2);
-	double per=0.0;
-	for(int i=1;i<=nodes;i++)
-	{
-		double arg=0.0;
-		for(int j=1;j<=dimension;j++)
-		{
-			int pos=(dimension+2)*i-(dimension+1)+j;
-			arg+=xpoint[j-1]*weight[pos-1];
-		}
-		arg+=weight[(dimension+2)*i-1];
-		per+=weight[(dimension+2)*i-(dimension+1)-1]*sig(arg);
-	}
-	return per;
+void NeuralParser::rebuildActive() {
+    active.resize(hiddenCount());
+    for(int j=0;j<hiddenCount();++j) {
+        active[j].clear();
+        for(int k=0;k<dimension;++k)
+            if(weight[j*(dimension+2)+1+k]!=0.0) active[j].push_back(k);
+    }
 }
-
-double	NeuralParser::eval(double  *xpoint)
-{
-	int nodes=weight.size()/ (dimension + 2);
-	double per=0.0;
-	for(int i=1;i<=nodes;i++)
-	{
-		double arg=0.0;
-		for(int j=1;j<=dimension;j++)
-		{
-			int pos=(dimension+2)*i-(dimension+1)+j;
-			arg+=xpoint[j-1]*weight[pos-1];
-		}
-      //  if(fabs(arg)>10) return 1e+100;
-		arg+=weight[(dimension+2)*i-1];
-		per+=weight[(dimension+2)*i-(dimension+1)-1]*sig(arg);
-	}
-	return per;
+double NeuralParser::eval(const vector<double> &xpoint) {
+    return eval(xpoint.data());
+}
+double NeuralParser::eval(const double *xpoint) {
+    double per=0;
+    for(int j=0;j<hiddenCount();++j) {
+        int b=j*(dimension+2); double arg=0;
+        for(int k:active[j]) arg+=xpoint[k]*weight[b+1+k];
+        arg+=weight[b+dimension+1];
+        per+=weight[b]*sig(arg);
+    }
+    return per;
 }
 
 void	NeuralParser::getDeriv(vector<double> xpoint,vector<double> &g)
@@ -395,13 +400,36 @@ void NeuralParser::preactivations(const Data &x, Data &z) const {
     z.resize(hiddenCount());
     for(int j=0;j<hiddenCount();++j) {
         int b=j*(dimension+2); double v=0;
-        for(int k=0;k<dimension;++k) v+=x[k]*weight[b+1+k];
+        for(int k:active[j]) v+=x[k]*weight[b+1+k];
         z[j]=v+weight[b+dimension+1];
     }
+}
+bool NeuralParser::evalOutputs(const Data &x, Data &y, Data *pre) const {
+    if(pre) pre->resize(hiddenCount());
+    if(outputWeights.empty() || outputWeights.size()!=size_t(hiddenCount())) return false;
+    y.assign(outputWeights[0].size(),0.0);
+    for(int j=0;j<hiddenCount();++j) {
+        if(outputWeights[j].size()!=y.size()) return false;
+        int b=j*(dimension+2); double z=0;
+        for(int k:active[j]) z+=x[k]*weight[b+1+k];
+        z+=weight[b+dimension+1]; if(!std::isfinite(z)) return false;
+        if(pre) (*pre)[j]=z;
+        double h=sig(z); for(size_t k=0;k<y.size();++k) y[k]+=outputWeights[j][k]*h;
+    }
+    for(double v:y) if(!std::isfinite(v)) return false;
+    return true;
 }
 double NeuralParser::weightL2() const {
     double v=0;
     for(int j=0;j<hiddenCount();++j)
         for(int k=0;k<=dimension;++k) { double w=weight[j*(dimension+2)+k]; v+=w*w; }
+    for(const auto &a:outputWeights) for(size_t k=1;k<a.size();++k) v+=a[k]*a[k];
     return v;
+}
+
+double NeuralParser::outputL2() const {
+    double s=0;
+    for(int j=0;j<hiddenCount();++j) { double a=weight[j*(dimension+2)]; s+=a*a; }
+    for(const auto &a:outputWeights) for(size_t k=1;k<a.size();++k) s+=a[k]*a[k];
+    return s;
 }

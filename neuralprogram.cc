@@ -130,8 +130,6 @@ double	NeuralProgram::fitness(vector<int> &genome)
 	{
 		if(!getElements(genome,str)) return -1e+8;
 		neuralparser->makeVector(str);
-		Data x;
-		neuralparser->getWeights(x);
 	}
 	else
 	{
@@ -144,16 +142,11 @@ double	NeuralProgram::fitness(vector<int> &genome)
 			nparser[i]->makeVector(str);
 		}
 	}
-	if(kind=="neural" && fitness_metric!="sse") {
+    if(kind=="neural") {
         NNCNeuralProgram *np=dynamic_cast<NNCNeuralProgram*>(this);
-        if(np) { double f=np->getClassificationFitness(); return (saturation_method=="none" && l2_alpha==0)?f:np->regularizedFitness(f); }
+        if(np) return np->phenotypeFitness(str);
     }
-    double f=getTrainError();
-    if(kind=="neural" && (saturation_method!="none" || l2_alpha>0)) {
-        NNCNeuralProgram *np=dynamic_cast<NNCNeuralProgram*>(this);
-        if(np) return np->regularizedFitness(-f);
-    }
-	return -f;
+    return -getTrainError();
 }
 
 int	NeuralProgram::getElements(vector<int> &genome,string &str1)
